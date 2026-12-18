@@ -22,6 +22,7 @@
   import { locationStore } from "$lib/adapters/primary/stores/location.store.svelte";
   import mapboxgl from "mapbox-gl";
   import "mapbox-gl/dist/mapbox-gl.css";
+  import { createMapboxMap } from "$lib/adapters/secondary/mapbox/create-map";
   import { MAPBOX_PUBLIC_KEY } from "$lib/constants";
   import { onMount, untrack } from 'svelte';
 
@@ -45,8 +46,9 @@
   let selectedResultObj = $state<ResultPlaceRecord | null>(null);
 
   let mapContainer: HTMLElement;
-  let map: mapboxgl.Map;
+  let map: mapboxgl.Map | undefined;
   let mapReady = $state(false);
+  let mapUnavailable = $state(false);
   let markers: mapboxgl.Marker[] = [];
   let activeMapSpotId = $state<string | null>(null);
   let spotsInView = $state(0);
@@ -59,12 +61,17 @@
 
   onMount(() => {
     mapboxgl.accessToken = MAPBOX_PUBLIC_KEY;
-    map = new mapboxgl.Map({
+    const created = createMapboxMap(mapboxgl, {
       container: mapContainer,
       style: mapStyleForTheme(),
       center: [locationStore.center.lng, locationStore.center.lat],
       zoom: 10,
     });
+    if (!created) {
+      mapUnavailable = true;
+      return;
+    }
+    map = created;
     map.on("moveend", updateSpotsInView);
     map.on("load", updateSpotsInView);
     map.on("zoom", updatePinScale);
@@ -75,7 +82,7 @@
     let currentStyle = mapStyleForTheme();
     const themeObserver = new MutationObserver(() => {
       const nextStyle = mapStyleForTheme();
-      if (nextStyle === currentStyle) return;
+      if (!map || nextStyle === currentStyle) return;
       currentStyle = nextStyle;
       map.setStyle(nextStyle);
     });
@@ -89,7 +96,7 @@
       themeObserver.disconnect();
       markers.forEach((marker) => marker.remove());
       markers = [];
-      map.remove();
+      map?.remove();
       mapReady = false;
     };
   });
@@ -211,22 +218,30 @@
   data-list-expanded={listExpanded}
 >
   <section id="map-section" aria-label="Saved spots map">
-    <div id="map-container" bind:this={mapContainer}></div>
+    <div id="map-container" bind:this={mapContainer}>
+      {#if mapUnavailable}
+        <p class="map-fallback" role="status">
+          This browser cannot display the map. Your saved spots are still listed below.
+        </p>
+      {/if}
+    </div>
 
     <div class="location-pill">
       <span class="location-dot"></span>
       {locationStore.name} · {locationStore.radiusMiles} mi
     </div>
 
-    <div class="map-controls">
-      <button type="button" onclick={zoomIn} aria-label="Zoom in"><Plus size={15} /></button>
-      <button type="button" onclick={zoomOut} aria-label="Zoom out"><Minus size={15} /></button>
-      <button type="button" class="locate-btn" onclick={locateMe} aria-label="Use my location"
-        ><LocateFixed size={15} /></button
-      >
-    </div>
+    {#if !mapUnavailable}
+      <div class="map-controls">
+        <button type="button" onclick={zoomIn} aria-label="Zoom in"><Plus size={15} /></button>
+        <button type="button" onclick={zoomOut} aria-label="Zoom out"><Minus size={15} /></button>
+        <button type="button" class="locate-btn" onclick={locateMe} aria-label="Use my location"
+          ><LocateFixed size={15} /></button
+        >
+      </div>
 
-    <div class="in-view-chip">{spotsInView} spot{spotsInView === 1 ? "" : "s"} in view</div>
+      <div class="in-view-chip">{spotsInView} spot{spotsInView === 1 ? "" : "s"} in view</div>
+    {/if}
 
     <button
       id="search-fab"
@@ -406,6 +421,20 @@
     /* Clip map tiles and markers, but let the search button cross the panel edge. */
     overflow: hidden;
     border-radius: inherit;
+  }
+
+  .map-fallback {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 1.25rem;
+    text-align: center;
+    color: var(--sys-color-text-muted);
+    font-size: 0.875rem;
+    line-height: 1.4;
   }
 
   .location-pill {

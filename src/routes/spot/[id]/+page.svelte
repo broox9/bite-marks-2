@@ -27,6 +27,7 @@
   import { milesBetween, formatMiles } from '$lib/utils/distance';
   import mapboxgl from 'mapbox-gl';
   import 'mapbox-gl/dist/mapbox-gl.css';
+  import { createMapboxMap } from '$lib/adapters/secondary/mapbox/create-map';
   import { MAPBOX_PUBLIC_KEY } from '$lib/constants';
   import { onMount } from 'svelte';
 
@@ -54,6 +55,8 @@
   let miniMap: mapboxgl.Map | undefined;
   let miniMapMarker: mapboxgl.Marker | undefined;
   let miniMapReady = $state(false);
+  let mapUnavailable = $state(false);
+  let mapInitFailed = false;
 
   const mapStyleForTheme = () =>
     document.documentElement.dataset.theme === 'night'
@@ -144,17 +147,23 @@
 
   $effect(() => {
     const spot = spotQuery.current;
-    if (!miniMapReady || !miniMapContainer || !spot) return;
+    if (!miniMapReady || !miniMapContainer || !spot || mapInitFailed) return;
 
     if (!miniMap) {
       mapboxgl.accessToken = MAPBOX_PUBLIC_KEY;
-      miniMap = new mapboxgl.Map({
+      const created = createMapboxMap(mapboxgl, {
         container: miniMapContainer,
         style: mapStyleForTheme(),
         center: [spot.lng, spot.lat],
         zoom: 14,
         interactive: false,
       });
+      if (!created) {
+        mapInitFailed = true;
+        mapUnavailable = true;
+        return;
+      }
+      miniMap = created;
     } else {
       miniMap.setCenter([spot.lng, spot.lat]);
     }
@@ -376,7 +385,11 @@
       </section>
 
       <div class="mini-map-card">
-        <div class="mini-map" bind:this={miniMapContainer}></div>
+        <div class="mini-map" bind:this={miniMapContainer}>
+          {#if mapUnavailable}
+            <p class="map-fallback" role="status">This browser cannot display the map.</p>
+          {/if}
+        </div>
         <a class="directions-pill" href={directionsUrl} target="_blank" rel="noopener noreferrer"
           >Directions ↗</a
         >
@@ -795,6 +808,19 @@
   .mini-map {
     position: absolute;
     inset: 0;
+  }
+
+  .map-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    margin: 0;
+    padding: 1rem;
+    text-align: center;
+    color: var(--sys-color-text-muted);
+    font-size: 0.8125rem;
+    line-height: 1.4;
   }
 
   .directions-pill {
