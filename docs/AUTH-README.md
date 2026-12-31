@@ -6,7 +6,7 @@ The SvelteKit Worker only proxies `/api/auth/*` and reads the JWT cookie.
 ## Overview
 
 - **Email/password and Google** use Better Auth client methods (`authClient.signIn.*`).
-- **SSR**: `hooks.server.ts` reads the JWT with `getToken(event.cookies)` and wraps the request in `withServerConvexToken`.
+- **SSR**: `hooks.server.ts` reads the JWT with `getToken(event.cookies)`, resolves `locals.user` via `auth.getCurrentUser`, and forwards the JWT only when that user exists (`ADR-0003`).
 - **Route guard**: `+layout.server.ts` gates protected routes on `locals.user != null` via `decideSessionRedirect` (allowlist: `/login`, `/all-spots`, `/p/*`, `/api/auth/*`; see `ADR-0002`).
 - **Data identity**: Convex functions take `ctx.auth.getUserIdentity().subject` as the user id.
 
