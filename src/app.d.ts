@@ -4,7 +4,10 @@ declare global {
 	namespace App {
 		// interface Error {}
 		interface Locals {
-			/** Better Auth JWT from the session cookie (set in hooks.server.ts). */
+			/**
+			 * Better Auth Convex JWT from the session cookie (set in hooks.server.ts).
+			 * Undefined when the cookie is missing or is not a JWT for this Convex site.
+			 */
 			token: string | undefined;
 			/**
 			 * Current Better Auth user when authenticated (set in +layout.server.ts).
