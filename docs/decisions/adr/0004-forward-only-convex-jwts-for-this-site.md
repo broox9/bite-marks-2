@@ -1,5 +1,5 @@
 ---
-id: ADR-0003
+id: ADR-0004
 title: Forward only Convex JWTs issued for this deployment
 status: proposed
 date: 2026-12-31
@@ -9,7 +9,7 @@ supersedes:
 superseded_by:
 ---
 
-# ADR-0003: Forward only Convex JWTs issued for this deployment
+# ADR-0004: Forward only Convex JWTs issued for this deployment
 
 ## Context
 
@@ -34,6 +34,7 @@ Option 3. `hooks.server.ts` keeps a cookie JWT only when `usableConvexAuthToken`
 - Public catalog pages load even when a visitor presents a JWT with no `iss` claim.
 - Protected routes still redirect when `locals.user` is null.
 - A well-formed JWT for this issuer that Convex later rejects (expired signature, JWKS outage) can still fail authenticated queries. Public pages remain exposed to that narrower case until those reads stop sending auth.
+- Parallel PRs for `BITE-MARKS-2-2J` drop a token after `getCurrentUser` fails. Those cover the JWKS-outage case on public pages. This ADR covers the earlier filter: do not send a cookie that cannot be a Convex JWT for this site. Review one public-page fix; do not merge overlapping hook changes together.
 
 ## Evidence
 
