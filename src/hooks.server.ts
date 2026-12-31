@@ -1,19 +1,13 @@
 import { sequence } from "@sveltejs/kit/hooks";
 import { dev } from "$app/environment";
 import type { ErrorEvent as SentryErrorEvent } from "@sentry/core";
-import {
-  initCloudflareSentryHandle,
-  sentryHandle,
-  handleErrorWithSentry,
-} from "@sentry/sveltekit";
+import { initCloudflareSentryHandle, sentryHandle, handleErrorWithSentry } from "@sentry/sveltekit";
 import type { Handle } from "@sveltejs/kit";
-import {
-  createConvexHttpClient,
-  getToken,
-} from "@mmailaender/convex-better-auth-svelte/sveltekit";
+import { createConvexHttpClient, getToken } from "@mmailaender/convex-better-auth-svelte/sveltekit";
 import { withServerConvexToken } from "convex-svelte/sveltekit/server";
 import { api } from "$convex/_generated/api";
 import { shouldDropLocalSentryEvent } from "$lib/adapters/secondary/sentry/event-filter";
+import { resolveServerAuth } from "$lib/utils/server-auth";
 
 const sentryOptions = {
   dsn: "https://7ab0ec7634448d8b30f20c5bcffb7121@o4510803666927616.ingest.us.sentry.io/4510803670663168",
@@ -30,33 +24,30 @@ export const handle: Handle = sequence(
   initCloudflareSentryHandle(sentryOptions),
   sentryHandle(),
   async ({ event, resolve }) => {
-    const token = getToken(event.cookies);
-    event.locals.token = token;
+    const cookieToken = getToken(event.cookies);
 
-    return withServerConvexToken(token, async () => {
-      if (!token) {
-        event.locals.user = null;
-      } else {
-        try {
+    const resolved = await resolveServerAuth({
+      token: cookieToken,
+      fetchCurrentUser: () =>
+        withServerConvexToken(cookieToken, async () => {
           const client = createConvexHttpClient();
-          const raw = (await client.query(api.auth.getCurrentUser, {})) as
-            | { id?: string; _id?: string; email?: string | null; name?: string | null }
-            | null;
-          event.locals.user = raw
-            ? {
-                id: String(raw.id ?? raw._id),
-                email: raw.email ?? null,
-                name: raw.name ?? null,
-              }
-            : null;
-        } catch (error) {
-          console.error("[bs] HOOKS::SERVER::auth", error);
-          event.locals.user = null;
-        }
-      }
+          return client.query(api.auth.getCurrentUser, {});
+        }),
+      onError: (error) => {
+        console.error("[bs] HOOKS::SERVER::auth", error);
+      },
+    });
+
+    event.locals.token = resolved.token;
+    event.locals.user = resolved.user;
+
+    // ADR-0003: a JWT that Convex refused must not ride along on later
+    // queries. Public catalog pages stay readable; protected routes still
+    // gate on locals.user (ADR-0002).
+    return withServerConvexToken(resolved.token, async () => {
       return resolve(event);
     });
-  }
+  },
 );
 
 export const handleError = handleErrorWithSentry();
